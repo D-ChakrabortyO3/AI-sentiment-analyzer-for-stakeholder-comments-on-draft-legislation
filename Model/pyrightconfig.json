@@ -1,0 +1,5 @@
+{
+  "venvPath": "..",
+  "venv": "myenv",
+  "pythonVersion": "3.12"
+}

@@ -1,0 +1,31 @@
+# ── Core LangChain (official 2025 import paths) ───────────────────────────────
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-community>=0.3.0
+langchain-huggingface>=0.1.0
+langchain-text-splitters>=0.3.0
+
+# ── HuggingFace ───────────────────────────────────────────────────────────────
+huggingface_hub>=0.23.0
+transformers>=4.40.0
+sentence-transformers>=2.7.0
+keybert>=0.8.0
+groq>=0.9.0
+
+# ── Document Loaders ──────────────────────────────────────────────────────────
+pypdf>=4.0.0
+youtube-transcript-api>=1.0.0
+
+# ── Data & Config ─────────────────────────────────────────────────────────────
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+ddgs>=7.0.0
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+pytest>=8.0.0
+
+# ── UI / Testing Interface ────────────────────────────────────────────────────
+streamlit>=1.35.0
+plotly>=5.22.0
+wordcloud>=1.9.0
+matplotlib>=3.8.0
