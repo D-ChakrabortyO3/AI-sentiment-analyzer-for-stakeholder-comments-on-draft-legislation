@@ -1,0 +1,47 @@
+# ── Secret / Config ───────────────────────────────────────────────────────────
+.env
+*.env
+.env.*
+!.env.example
+
+# ── Python Virtual Environment ────────────────────────────────────────────────
+myenv/
+venv/
+env/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# ── Build / Distribution ──────────────────────────────────────────────────────
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+
+# ── ML Model Cache (large files, not for git) ─────────────────────────────────
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.safetensors
+models/cache/
+.cache/
+huggingface/
+sentence_transformers/
+
+# ── IDE / OS ──────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Test / Temp ───────────────────────────────────────────────────────────────
+.pytest_cache/
+*.log
+tmp/
+temp/
