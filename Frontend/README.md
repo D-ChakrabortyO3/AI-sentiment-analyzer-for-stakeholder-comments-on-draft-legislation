@@ -1,0 +1,1 @@
+An AI solution to process large volumes of stakeholder feedback by performing sentiment analysis, generating concise summaries, and creating word clouds. The system ensures comprehensive evaluation of comments, reduces manual effort, and provides clear insights into overall opinions and key discussion themes.
