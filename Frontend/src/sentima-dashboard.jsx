@@ -32,29 +32,6 @@ const SENTIMENT_DATA = {
   negative: 15,
 };
 
-const TRENDING_TOPICS = [
-  { label: "Innovation", delta: "+42%", type: "positive" },
-  { label: "Reliability", delta: null, type: "neutral" },
-  { label: "Latency", delta: "-12%", type: "negative" },
-];
-
-const TOPIC_ROWS = [
-  {
-    icon: "📈",
-    name: "Cloud Migration",
-    sub: "Growth in APAC",
-    score: 92,
-    type: "positive",
-  },
-  {
-    icon: "🔁",
-    name: "API Integration",
-    sub: "Stable Devs",
-    score: 64,
-    type: "neutral",
-  },
-];
-
 function SentimentDoughnut({ data }) {
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
@@ -305,26 +282,147 @@ function Label({ children, style = {} }) {
 export default function SentimaDashboard() {
   const [text, setText] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
+  const [file, setFile] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [data, setData] = useState(SENTIMENT_DATA);
+  const [summary, setSummary] = useState("");
+  const [topics, setTopics] = useState([]);
 
   const handleAnalyze = async () => {
-    if (!text.trim()) return;
-    setAnalyzing(true);
-    setAnalysisResult(null);
-    await new Promise((r) => setTimeout(r, 1200));
-    const mockPositive = Math.round(50 + Math.random() * 40);
-    const mockNeutral = Math.round((100 - mockPositive) * 0.5);
-    const mockNegative = 100 - mockPositive - mockNeutral;
-    setData({ positive: mockPositive, neutral: mockNeutral, negative: mockNegative });
-    setAnalysisResult({
-      score: (mockPositive * 0.8 + mockNeutral * 0.1).toFixed(1),
-      verdict: mockPositive >= 65 ? "Strongly Positive" : mockPositive >= 45 ? "Mixed" : "Concerning",
-      verdictColor: mockPositive >= 65 ? COLORS.primary : mockPositive >= 45 ? COLORS.orange : COLORS.error,
-    });
-    setAnalyzing(false);
-  };
 
+  setAnalyzing(true);
+  await new Promise(
+  resolve => setTimeout(resolve, 50)
+  );
+ 
+  try {
+
+    const response = await fetch("http://127.0.0.1:8000/chunks", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        source: text,
+      }),
+    });
+
+    const result = await response.json();
+
+    // Handle backend errors
+    if (result.error) {
+
+      alert(result.error);
+
+      setAnalyzing(false);
+
+      return;
+    }
+
+    console.log(result);
+
+    setAnalysisResult({
+      verdict: result.label.toUpperCase(),
+      score: Math.round(result.score * 100),
+      verdictColor:
+        result.label === "positive"
+          ? COLORS.primary
+          : result.label === "negative"
+          ? COLORS.error
+          : COLORS.orange,
+    });
+
+    setData({
+      positive: result.positive,
+      neutral: result.neutral,
+      negative: result.negative,
+    });
+
+    setSummary(result.summary);
+
+    setTopics(result.topics.keywords);
+
+  } catch (error) {
+
+    console.log(error);
+
+    alert("Something went wrong");
+
+  } finally {
+
+    setAnalyzing(false);
+  }
+};
+const handleFileUpload = async () => {
+
+  if (!file) {
+
+    alert("Please select a file");
+
+    return;
+  }
+
+  setAnalyzing(true);
+
+  try {
+
+    const formData = new FormData();
+
+    formData.append("file", file);
+
+    const response = await fetch(
+      "http://127.0.0.1:8000/upload",
+      {
+        method: "POST",
+        body: formData,
+      }
+    );
+
+    const result = await response.json();
+
+    if (result.error) {
+
+      alert(result.error);
+
+      setAnalyzing(false);
+
+      return;
+    }
+
+    console.log(result);
+
+    setAnalysisResult({
+      verdict: result.label.toUpperCase(),
+      score: Math.round(result.score * 100),
+      verdictColor:
+        result.label === "positive"
+          ? COLORS.primary
+          : result.label === "negative"
+          ? COLORS.error
+          : COLORS.orange,
+    });
+
+    setData({
+      positive: result.positive,
+      neutral: result.neutral,
+      negative: result.negative,
+    });
+
+    setSummary(result.summary);
+
+    setTopics(result.topics.keywords);
+
+  } catch (error) {
+
+    console.log(error);
+
+    alert("Something went wrong");
+
+  } finally {
+
+    setAnalyzing(false);
+  }
+};
   return (
     <div
       style={{
@@ -533,7 +631,77 @@ export default function SentimaDashboard() {
                   transition: "border-color 0.15s",
                 }}
               />
+               <input
+                type="file"
+                id="fileUpload"
+                style={{ display: "none" }}
+                onChange={async (e) => {
 
+  const selectedFile = e.target.files[0];
+
+  if (!selectedFile) return;
+
+  setFile(selectedFile);
+
+  const formData = new FormData();
+
+  formData.append("file", selectedFile);
+
+  setAnalyzing(true);
+
+  try {
+
+    const response = await fetch(
+      "http://127.0.0.1:8000/upload",
+      {
+        method: "POST",
+        body: formData,
+      }
+    );
+
+    const result = await response.json();
+
+    if (result.error) {
+
+      alert(result.error);
+
+      return;
+    }
+
+    setAnalysisResult({
+      verdict: result.label.toUpperCase(),
+      score: Math.round(result.score * 100),
+      verdictColor:
+        result.label === "positive"
+          ? COLORS.primary
+          : result.label === "negative"
+          ? COLORS.error
+          : COLORS.orange,
+    });
+
+    setData({
+      positive: result.positive,
+      neutral: result.neutral,
+      negative: result.negative,
+    });
+
+    setSummary(result.summary);
+
+    setTopics(result.topics.keywords);
+
+  } catch (error) {
+
+    console.log(error);
+
+    alert("Upload failed");
+
+  } finally {
+
+    setAnalyzing(false);
+  }
+}}
+               
+                />
               <div
                 style={{
                   display: "flex",
@@ -543,30 +711,45 @@ export default function SentimaDashboard() {
                 }}
               >
                 <div style={{ display: "flex", gap: 10 }}>
-                  {["📎 Upload", "🔗 Link"].map((label) => (
-                    <button
-                      key={label}
-                      className="upload-btn"
-                      style={{
-                        padding: "8px 16px",
-                        border: `1.5px solid ${COLORS.border}`,
-                        borderRadius: 8,
-                        background: "transparent",
-                        fontFamily: "Sora, sans-serif",
-                        fontSize: 11,
-                        fontWeight: 700,
-                        letterSpacing: "0.08em",
-                        textTransform: "uppercase",
-                        color: COLORS.onSurface,
-                        cursor: "pointer",
-                        transition: "background 0.15s",
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {["📎 Upload", "🔗 Link"].map((label) => (
+                 <button
+                 key={label}
+                 className="upload-btn"
 
+                 
+                 onClick={() => {
+
+                 if (label === "🔗 Link") {
+
+                 handleAnalyze();
+
+                 } else {
+
+                   document
+                   .getElementById("fileUpload")
+                   .click();
+
+                  } }}
+
+                style={{
+                padding: "8px 16px",
+                border: `1.5px solid ${COLORS.border}`,
+                borderRadius: 8,
+                background: "transparent",
+                fontFamily: "Sora, sans-serif",
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: COLORS.onSurface,
+                cursor: "pointer",
+                transition: "background 0.15s",
+                }} 
+                >
+               {label}
+                </button>
+             ))}
+               </div>
                 <button
                   onClick={handleAnalyze}
                   disabled={analyzing || !text.trim()}
@@ -687,30 +870,18 @@ export default function SentimaDashboard() {
                 <span>📋</span> Summary Findings
               </Label>
               <p
-                style={{
-                  fontSize: 14,
-                  color: COLORS.onSurface,
-                  lineHeight: 1.7,
-                  margin: "0 0 12px",
-                }}
-              >
-                Sentiment remains{" "}
-                <strong style={{ color: COLORS.primary, fontWeight: 700 }}>bullish</strong>{" "}
-                following recent product updates. Innovation and scalability are primary drivers.
-              </p>
-              <blockquote
-                style={{
-                  borderLeft: `2px solid ${COLORS.primaryLight}`,
-                  paddingLeft: 14,
-                  margin: 0,
-                  fontStyle: "italic",
-                  fontSize: 13,
-                  color: COLORS.onSurfaceMuted,
-                  lineHeight: 1.6,
-                }}
-              >
-                "Market response indicates strong confidence in ecosystem maturity."
-              </blockquote>
+               style={{
+               fontSize: 14,
+               color: COLORS.onSurface,
+               lineHeight: 1.7,
+                margin: "0 0 12px",
+                maxHeight: 180, 
+                overflowY: "auto",
+                paddingRight: 6,  
+               }}
+               >
+               {summary}
+               </p>
             </Card>
 
             {/* Trending Topics */}
@@ -720,16 +891,27 @@ export default function SentimaDashboard() {
               <div
                 style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 20 }}
               >
-                {TRENDING_TOPICS.map((t) => (
-                  <Tag key={t.label} {...t} />
-                ))}
+               {topics.map((topic, index) => (
+               <Tag
+               key={index}
+               label={topic}
+              type="positive"
+               />
+               ))}
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {TOPIC_ROWS.map((row) => (
-                  <TopicRow key={row.name} {...row} />
-                ))}
-              </div>
+               {topics.map((topic, index) => (
+                <TopicRow
+                key={index}
+                icon="📌"
+                name={topic}
+                sub="Detected Topic"
+               type="positive"
+                />
+               ))}
+               </div>
+              
             </Card>
           </div>
         </div>

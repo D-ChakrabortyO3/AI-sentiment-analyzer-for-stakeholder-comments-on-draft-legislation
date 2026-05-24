@@ -12,7 +12,7 @@ From your langchain/8.Document_Loader/csv_loader.py — same import, extended.
 """
 
 from langchain_core.documents import Document
-from loaders.base_loader import BaseDocumentLoader
+from Model.loaders.base_loader import BaseDocumentLoader
 
 
 # Encodings to try in order — covers: UTF-8 BOM (Excel), plain UTF-8,

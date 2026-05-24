@@ -7,7 +7,7 @@ Auto-detects encoding — works with UTF-8, Latin-1, Windows ANSI, etc.
 
 from langchain_community.document_loaders import TextLoader
 from langchain_core.documents import Document
-from loaders.base_loader import BaseDocumentLoader
+from Model.loaders.base_loader import BaseDocumentLoader
 
 _ENCODINGS_TO_TRY = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
 

@@ -7,10 +7,10 @@ main_pipeline.py calls this — no need to import individual loaders directly.
 
 import os
 from langchain_core.documents import Document
-from loaders.csv_loader import StakeholderCSVLoader
-from loaders.pdf_loader import StakeholderPDFLoader
-from loaders.text_loader import StakeholderTextLoader
-from loaders.base_loader import BaseDocumentLoader
+from Model.loaders.csv_loader import StakeholderCSVLoader
+from Model.loaders.pdf_loader import StakeholderPDFLoader
+from Model.loaders.text_loader import StakeholderTextLoader
+from Model.loaders.base_loader import BaseDocumentLoader
 
 
 def get_loader(file_path: str, source_column: str | None = None) -> BaseDocumentLoader:

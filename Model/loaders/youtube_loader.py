@@ -1,5 +1,5 @@
 from langchain_core.documents import Document
-from loaders.base_loader import BaseDocumentLoader
+from Model.loaders.base_loader import BaseDocumentLoader
 from youtube_transcript_api import (
     NoTranscriptFound,
     TranscriptsDisabled,

@@ -29,49 +29,98 @@ def get_summary_pipeline():
     device = 0 if torch.cuda.is_available() else -1
     return pipeline(
         "summarization",
-        model="Falconsai/text_summarization",
+        model="sshleifer/distilbart-cnn-12-6",
         device=device,
         truncation=True,
         max_length=150,
         min_length=30
     )
+def clean_summary(text: str) -> str:
 
+    text = re.sub(r"\s+", " ", text).strip()
 
-def run_summary(text: str, max_length: int | None = None, min_length: int | None = None) -> dict:
+    # Remove incomplete last sentence
+    if text and text[-1] not in ".!?":
+
+        last_dot = max(
+            text.rfind("."),
+            text.rfind("!"),
+            text.rfind("?")
+        )
+
+        if last_dot != -1:
+            text = text[:last_dot + 1]
+
+    return text
+
+def run_summary(text: str) -> dict:
     """
-    Executes local summarization and parses the result.
+    Generate full transcript summary using
+    hierarchical summarization.
     """
+
     if not text or not text.strip():
-        return {"summary": "No summary available (empty text)."}
+        return {
+            "summary": "No summary available."
+        }
 
     pipe = get_summary_pipeline()
-    
+
     try:
-        input_words = len(text.split())
-        if input_words < 35:
-            return {"summary": text.strip()}
 
-        requested_max = max_length or min(220, max(45, int(input_words * 0.75)))
-        dynamic_max = min(requested_max, max(35, int(input_words * 1.15)))
-        dynamic_min = min_length or min(70, max(18, int(dynamic_max * 0.35)))
-        dynamic_min = min(dynamic_min, max(10, dynamic_max - 5))
+        # Clean transcript
+        text = " ".join(text.split())
 
-        # Pipeline returns e.g. [{'summary_text': '...'}]
-        result = pipe(text, max_length=dynamic_max, min_length=dynamic_min, truncation=True)
-        
-        summary = ""
-        if isinstance(result, list) and len(result) > 0:
-            summary = result[0].get("summary_text", "")
-        elif isinstance(result, dict):
-            summary = result.get("summary_text", "")
-            
-        summary = _finish_sentence(summary.strip()) if summary else ""
-        return {"summary": summary if summary else "Summary unavailable."}
+        # Split transcript into chunks
+        chunk_size = 1600
+
+        text_chunks = [
+            text[i:i + chunk_size]
+            for i in range(0, len(text), chunk_size)
+        ]
+
+        partial_summaries = []
+
+        # Summarize EVERY chunk
+        for chunk in text_chunks:
+
+            result = pipe(
+                chunk,
+                max_length=420,
+                min_length=240,
+                do_sample=False
+            )
+
+            summary_piece = result[0]["summary_text"]
+
+            partial_summaries.append(summary_piece)
+
+        # Combine all mini summaries
+        combined_summary = " ".join(partial_summaries)
+
+        # Final overall summary
+        final_result = pipe(
+            combined_summary,
+            max_length=300,
+            min_length=120,
+            do_sample=False
+        )
+
+        summary = final_result[0]["summary_text"]
+
+        summary = clean_summary(summary)
+
+        return {
+            "summary": summary
+        }
+
     except Exception as e:
-        print(f"Error in local summary model: {e}")
-        return {"summary": "Summary unavailable due to error."}
 
+        print("Summary Error:", e)
 
+        return {
+            "summary": "Summary unavailable."
+        }
 def _finish_sentence(summary: str) -> str:
     """Drop a trailing partial sentence produced by token limits."""
     if not summary:

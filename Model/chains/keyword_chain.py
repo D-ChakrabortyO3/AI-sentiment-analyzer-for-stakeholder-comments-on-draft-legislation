@@ -21,8 +21,6 @@ KEYWORD_PARAMS = {
     "use_mmr": True,
     "diversity": 0.5,
 }
-
-
 def run_keyword_extraction(text: str) -> dict:
     """
     Extract top keywords from a text string using KeyBERT.
@@ -33,6 +31,7 @@ def run_keyword_extraction(text: str) -> dict:
     Returns:
         dict with key: keywords (list of strings)
     """
+
     if not text.strip():
         return {"keywords": []}
 
@@ -45,6 +44,29 @@ def run_keyword_extraction(text: str) -> dict:
         **KEYWORD_PARAMS,
     )
 
-    # Return only the keyword strings, not the scores
+    # Return only keyword strings
     keywords = [kw for kw, _score in keyword_tuples]
-    return {"keywords": keywords}
+
+    clean_keywords = []
+
+    for kw in keywords:
+
+        word = kw.strip().title()
+
+        # Remove very short words
+        if len(word) < 4:
+            continue
+
+        # Remove keywords containing numbers
+        if any(char.isdigit() for char in word):
+            continue
+
+        clean_keywords.append(word)
+
+    # Remove duplicates
+    clean_keywords = list(dict.fromkeys(clean_keywords))
+
+    return {
+        "keywords": clean_keywords[:6]
+    }
+
