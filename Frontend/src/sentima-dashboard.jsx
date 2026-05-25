@@ -1,13 +1,30 @@
 import {
   Chart,
   ArcElement,
+  CategoryScale,
+  Filler,
   Tooltip,
   Legend,
-  DoughnutController
+  DoughnutController,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement
 } from "chart.js";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
-Chart.register(ArcElement, Tooltip, Legend, DoughnutController);
+Chart.register(
+  ArcElement,
+  CategoryScale,
+  Filler,
+  Tooltip,
+  Legend,
+  DoughnutController,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement
+);
 
 const COLORS = {
   primary: "#006e27",
@@ -27,12 +44,14 @@ const COLORS = {
 };
 
 const SENTIMENT_DATA = {
-  positive: 70,
-  neutral: 15,
-  negative: 15,
+  positive: 0,
+  neutral: 0,
+  negative: 0,
 };
 
-function SentimentDoughnut({ data }) {
+const API_BASE_URL = "http://127.0.0.1:8000";
+
+function SentimentDoughnut({ data, onChartReady }) {
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
 
@@ -85,14 +104,20 @@ function SentimentDoughnut({ data }) {
         },
       },
     });
+    if (onChartReady) {
+      onChartReady(chartRef.current);
+    }
 
     return () => {
+      if (onChartReady) {
+        onChartReady(null);
+      }
       if (chartRef.current) {
         chartRef.current.destroy();
         chartRef.current = null;
       }
     };
-  }, [data]);
+  }, [data, onChartReady]);
 
   return (
   <div style={{ width: 220, height: 220, margin: "0 auto", position: "relative" }}>
@@ -117,6 +142,117 @@ function SentimentDoughnut({ data }) {
     </div>
   </div>
 );
+}
+
+function SentimentTimeline({ timeline, onChartReady }) {
+  const canvasRef = useRef(null);
+  const chartRef = useRef(null);
+
+  useEffect(() => {
+    if (!canvasRef.current || !timeline.length) return;
+
+    const ctx = canvasRef.current.getContext("2d");
+    if (!ctx) return;
+
+    if (chartRef.current) {
+      chartRef.current.destroy();
+      chartRef.current = null;
+    }
+
+    const values = timeline.map((item) => {
+      if (typeof item.weighted_score === "number") return item.weighted_score;
+      if (item.label === "positive") return item.score || 0;
+      if (item.label === "negative") return -(item.score || 0);
+      return 0;
+    });
+
+    chartRef.current = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: timeline.map((item, index) => `Chunk ${item.chunk || index + 1}`),
+        datasets: [
+          {
+            data: values,
+            borderColor: COLORS.primary,
+            backgroundColor: "rgba(0, 110, 39, 0.12)",
+            borderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 5,
+            pointBackgroundColor: values.map((value) => (
+              value > 0.2 ? COLORS.primary : value < -0.2 ? COLORS.error : COLORS.orange
+            )),
+            tension: 0.35,
+            fill: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: COLORS.onSurfaceMuted,
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 6,
+            },
+          },
+          y: {
+            min: -1,
+            max: 1,
+            grid: { color: COLORS.surfaceHigh },
+            ticks: {
+              color: COLORS.onSurfaceMuted,
+              callback: (value) => {
+                if (value === 1) return "Positive";
+                if (value === 0) return "Neutral";
+                if (value === -1) return "Negative";
+                return "";
+              },
+            },
+          },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ` Sentiment: ${Number(ctx.raw).toFixed(2)}`,
+            },
+            backgroundColor: "#1a1c1d",
+            titleColor: "#e1e3e4",
+            bodyColor: "#b0b8af",
+            padding: 10,
+            cornerRadius: 8,
+          },
+        },
+        animation: {
+          duration: 700,
+          easing: "easeInOutQuart",
+        },
+      },
+    });
+    if (onChartReady) {
+      onChartReady(chartRef.current);
+    }
+
+    return () => {
+      if (onChartReady) {
+        onChartReady(null);
+      }
+      if (chartRef.current) {
+        chartRef.current.destroy();
+        chartRef.current = null;
+      }
+    };
+  }, [timeline, onChartReady]);
+
+  return (
+    <div style={{ height: 240, position: "relative" }}>
+      <canvas ref={canvasRef} />
+    </div>
+  );
 }
 
 function Tag({ label, delta, type }) {
@@ -280,6 +416,8 @@ function Label({ children, style = {} }) {
 }
 
 export default function SentimaDashboard() {
+  const doughnutChartRef = useRef(null);
+  const timelineChartRef = useRef(null);
   const [text, setText] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [file, setFile] = useState(null);
@@ -287,6 +425,246 @@ export default function SentimaDashboard() {
   const [data, setData] = useState(SENTIMENT_DATA);
   const [summary, setSummary] = useState("");
   const [topics, setTopics] = useState([]);
+  const [sentimentTimeline, setSentimentTimeline] = useState([]);
+  const [qaContext, setQaContext] = useState("");
+  const [question, setQuestion] = useState("");
+  const [qaAnswer, setQaAnswer] = useState("");
+  const [qaSource, setQaSource] = useState("");
+  const [qaLoading, setQaLoading] = useState(false);
+
+  const handleDoughnutChartReady = useCallback((chart) => {
+    doughnutChartRef.current = chart;
+  }, []);
+
+  const handleTimelineChartReady = useCallback((chart) => {
+    timelineChartRef.current = chart;
+  }, []);
+
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const pdfEscape = (value) => (
+    String(value)
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)")
+  );
+
+  const wrapText = (value, maxLength = 92) => {
+    const words = String(value || "").replace(/\s+/g, " ").trim().split(" ");
+    const lines = [];
+    let line = "";
+
+    words.forEach((word) => {
+      const nextLine = line ? `${line} ${word}` : word;
+      if (nextLine.length > maxLength && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = nextLine;
+      }
+    });
+
+    if (line) {
+      lines.push(line);
+    }
+
+    return lines.length ? lines : [""];
+  };
+
+  const chunkPreview = (value, maxLength = 260) => {
+    const clean = String(value || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "No chunk text available.";
+    return clean.length > maxLength ? `${clean.slice(0, maxLength).trim()}...` : clean;
+  };
+
+  const buildPdf = (lines) => {
+    const pageWidth = 612;
+    const pageHeight = 792;
+    const marginX = 54;
+    const startY = 742;
+    const lineHeight = 16;
+    const bottomY = 54;
+    const pages = [];
+    let page = [];
+    let y = startY;
+
+    lines.forEach((line) => {
+      if (y < bottomY) {
+        pages.push(page);
+        page = [];
+        y = startY;
+      }
+      page.push({ text: line.text, size: line.size || 11, y });
+      y -= line.gap || lineHeight;
+    });
+
+    if (page.length) {
+      pages.push(page);
+    }
+
+    const objects = [];
+    objects.push("<< /Type /Catalog /Pages 2 0 R >>");
+    objects.push(`<< /Type /Pages /Kids [${pages.map((_, index) => `${3 + index * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`);
+
+    pages.forEach((pageLines, index) => {
+      const pageObjectNumber = 3 + index * 2;
+      const contentObjectNumber = pageObjectNumber + 1;
+      objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents ${contentObjectNumber} 0 R >>`);
+
+      const stream = pageLines.map((line) => (
+        `BT /F1 ${line.size} Tf ${marginX} ${line.y} Td (${pdfEscape(line.text)}) Tj ET`
+      )).join("\n");
+      objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    });
+
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objects.forEach((object, index) => {
+      offsets.push(pdf.length);
+      pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    });
+
+    const xrefOffset = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    offsets.slice(1).forEach((offset) => {
+      pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    });
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+    return new Blob([pdf], { type: "application/pdf" });
+  };
+
+  const downloadResults = () => {
+    if (!analysisResult) {
+      alert("Run analysis before downloading results");
+      return;
+    }
+
+    const lines = [
+      { text: "Sentima Analysis Result", size: 20, gap: 28 },
+      { text: `Exported At: ${new Date().toLocaleString()}`, size: 10, gap: 22 },
+      { text: `Overall Verdict: ${analysisResult.verdict}`, size: 13 },
+      { text: `Overall Score: ${analysisResult.score}`, size: 13 },
+      { text: `Positive: ${data.positive}%`, size: 11 },
+      { text: `Neutral: ${data.neutral}%`, size: 11 },
+      { text: `Negative: ${data.negative}%`, size: 11, gap: 24 },
+      { text: "Summary", size: 15, gap: 22 },
+      ...wrapText(summary || "No summary available.").map((line) => ({ text: line, size: 11 })),
+      { text: "", gap: 18 },
+      { text: "Topics", size: 15, gap: 22 },
+      ...wrapText(topics.length ? topics.join(", ") : "No topics detected.").map((line) => ({ text: line, size: 11 })),
+      { text: "", gap: 18 },
+      { text: "Sentiment Timeline", size: 15, gap: 22 },
+      ...sentimentTimeline.flatMap((item) => [
+        {
+          text: `Chunk ${item.chunk}: ${item.label} | score ${item.score} | intensity ${item.weighted_score}`,
+          size: 10,
+          gap: 14,
+        },
+        ...wrapText(`Text: ${chunkPreview(item.text)}`, 88).map((line) => ({
+          text: line,
+          size: 9,
+          gap: 13,
+        })),
+        { text: "", gap: 8 },
+      ]),
+    ];
+
+    if (qaAnswer) {
+      lines.push(
+        { text: "", gap: 18 },
+        { text: "Question Answer", size: 15, gap: 22 },
+        ...wrapText(`Question: ${question}`).map((line) => ({ text: line, size: 11 })),
+        ...wrapText(`Answer: ${qaAnswer}`).map((line) => ({ text: line, size: 11 })),
+        { text: `Source: ${qaSource || "document"}`, size: 10 }
+      );
+    }
+
+    downloadBlob(
+      buildPdf(lines),
+      "sentima-analysis-result.pdf"
+    );
+  };
+
+  const downloadDistributionChart = () => {
+    const chart = doughnutChartRef.current;
+    if (!chart) {
+      alert("Run analysis before downloading this graph");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 760;
+    canvas.height = 460;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = COLORS.white;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = COLORS.onSurface;
+    ctx.font = "700 28px Arial";
+    ctx.fillText("Sentiment Distribution", 40, 54);
+    ctx.font = "400 14px Arial";
+    ctx.fillStyle = COLORS.onSurfaceMuted;
+    ctx.fillText("Positive, neutral, and negative share of analyzed content", 40, 80);
+
+    const image = new Image();
+    image.onload = () => {
+      ctx.drawImage(image, 50, 115, 260, 260);
+
+      const legend = [
+        { label: "Positive", value: data.positive, color: COLORS.primary },
+        { label: "Neutral", value: data.neutral, color: COLORS.orange },
+        { label: "Negative", value: data.negative, color: COLORS.error },
+      ];
+
+      legend.forEach((item, index) => {
+        const y = 145 + index * 68;
+        ctx.fillStyle = item.color;
+        ctx.fillRect(370, y - 18, 22, 22);
+        ctx.fillStyle = COLORS.onSurface;
+        ctx.font = "700 20px Arial";
+        ctx.fillText(item.label, 410, y);
+        ctx.font = "400 18px Arial";
+        ctx.fillText(`${item.value}%`, 410, y + 26);
+      });
+
+      ctx.fillStyle = COLORS.onSurfaceMuted;
+      ctx.font = "400 12px Arial";
+      ctx.fillText("Generated by Sentima", 40, 420);
+
+      canvas.toBlob((blob) => {
+        if (blob) {
+          downloadBlob(blob, "sentiment-distribution.png");
+        }
+      }, "image/png");
+    };
+    image.src = chart.toBase64Image("image/png", 1);
+  };
+
+  const downloadChart = (chart, filename) => {
+    if (!chart) {
+      alert("Run analysis before downloading this graph");
+      return;
+    }
+
+    const image = chart.toBase64Image("image/png", 1);
+    const link = document.createElement("a");
+    link.href = image;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
 
   const handleAnalyze = async () => {
 
@@ -297,7 +675,7 @@ export default function SentimaDashboard() {
  
   try {
 
-    const response = await fetch("http://127.0.0.1:8000/chunks", {
+    const response = await fetch(`${API_BASE_URL}/chunks`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -341,6 +719,11 @@ export default function SentimaDashboard() {
     setSummary(result.summary);
 
     setTopics(result.topics.keywords);
+    setSentimentTimeline(result.sentiment_timeline || []);
+    setQaContext(result.qa_context || result.summary || "");
+    setQuestion("");
+    setQaAnswer("");
+    setQaSource("");
 
   } catch (error) {
 
@@ -371,7 +754,7 @@ const handleFileUpload = async () => {
     formData.append("file", file);
 
     const response = await fetch(
-      "http://127.0.0.1:8000/upload",
+      `${API_BASE_URL}/upload`,
       {
         method: "POST",
         body: formData,
@@ -411,6 +794,11 @@ const handleFileUpload = async () => {
     setSummary(result.summary);
 
     setTopics(result.topics.keywords);
+    setSentimentTimeline(result.sentiment_timeline || []);
+    setQaContext(result.qa_context || result.summary || "");
+    setQuestion("");
+    setQaAnswer("");
+    setQaSource("");
 
   } catch (error) {
 
@@ -423,13 +811,70 @@ const handleFileUpload = async () => {
     setAnalyzing(false);
   }
 };
+
+const handleAskQuestion = async () => {
+
+  if (!question.trim()) {
+
+    alert("Please enter a question");
+
+    return;
+  }
+
+  if (!qaContext.trim()) {
+
+    alert("Run analysis before asking questions");
+
+    return;
+  }
+
+  setQaLoading(true);
+  setQaAnswer("");
+  setQaSource("");
+
+  try {
+
+    const response = await fetch(`${API_BASE_URL}/ask`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        question,
+        context: qaContext,
+      }),
+    });
+
+    const result = await response.json();
+
+    if (result.error) {
+
+      alert(result.error);
+
+      return;
+    }
+
+    setQaAnswer(result.answer);
+    setQaSource(result.source);
+
+  } catch (error) {
+
+    console.log(error);
+
+    alert("Question answering failed");
+
+  } finally {
+
+    setQaLoading(false);
+  }
+};
   return (
     <div
       style={{
         background: COLORS.surface,
         minHeight: "100vh",
         fontFamily: "Inter, sans-serif",
-        padding: "40px 24px",
+        padding: "32px clamp(12px, 2vw, 32px)",
       }}
     >
       <style>{`
@@ -441,7 +886,7 @@ const handleFileUpload = async () => {
         .upload-btn:hover { background: ${COLORS.surfaceContainer} !important; }
       `}</style>
 
-      <div style={{ maxWidth: 1160, margin: "0 auto" }}>
+      <div style={{ width: "100%", maxWidth: 1480, margin: "0 auto" }}>
         {/* Header */}
         <header style={{ marginBottom: 40 }}>
           <h1
@@ -463,8 +908,8 @@ const handleFileUpload = async () => {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "minmax(0,1fr) 340px",
-            gap: 28,
+            gridTemplateColumns: "minmax(0,1fr) minmax(320px, 420px)",
+            gap: 24,
             alignItems: "start",
           }}
         >
@@ -496,7 +941,7 @@ const handleFileUpload = async () => {
                 <Label>Real-time Data</Label>
               </div>
 
-              <SentimentDoughnut data={data} />
+              <SentimentDoughnut data={data} onChartReady={handleDoughnutChartReady} />
 
               <div
                 style={{
@@ -555,7 +1000,109 @@ const handleFileUpload = async () => {
                   </span>
                 </div>
               )}
+              {analysisResult && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    onClick={downloadResults}
+                    className="upload-btn"
+                    style={{
+                      padding: "8px 12px",
+                      border: `1.5px solid ${COLORS.border}`,
+                      borderRadius: 8,
+                      background: "transparent",
+                      fontFamily: "Sora, sans-serif",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: COLORS.onSurface,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Download Result
+                  </button>
+                  <button
+                    onClick={downloadDistributionChart}
+                    className="upload-btn"
+                    style={{
+                      padding: "8px 12px",
+                      border: `1.5px solid ${COLORS.border}`,
+                      borderRadius: 8,
+                      background: "transparent",
+                      fontFamily: "Sora, sans-serif",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: COLORS.onSurface,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Download Graph
+                  </button>
+                  {sentimentTimeline.length > 0 && (
+                  <button
+                    onClick={() => downloadChart(timelineChartRef.current, "sentiment-timeline.png")}
+                    className="upload-btn"
+                    style={{
+                      padding: "8px 12px",
+                      border: `1.5px solid ${COLORS.border}`,
+                      borderRadius: 8,
+                      background: "transparent",
+                      fontFamily: "Sora, sans-serif",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: COLORS.onSurface,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Download Timeline
+                  </button>
+                  )}
+                </div>
+              )}
             </Card>
+
+            {sentimentTimeline.length > 0 && (
+            <Card style={{ padding: 32 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  borderBottom: `1px solid ${COLORS.surfaceContainer}`,
+                  paddingBottom: 16,
+                  marginBottom: 24,
+                }}
+              >
+                <h3
+                  style={{
+                    fontFamily: "Sora, sans-serif",
+                    fontSize: 22,
+                    fontWeight: 700,
+                    color: COLORS.onSurface,
+                    margin: 0,
+                  }}
+                >
+                  Sentiment Timeline
+                </h3>
+                <Label>Across Chunks</Label>
+              </div>
+              <SentimentTimeline
+                timeline={sentimentTimeline}
+                onChartReady={handleTimelineChartReady}
+              />
+            </Card>
+            )}
 
             {/* Live Analysis Engine */}
             <Card style={{ padding: 32 }}>
@@ -652,7 +1199,7 @@ const handleFileUpload = async () => {
   try {
 
     const response = await fetch(
-      "http://127.0.0.1:8000/upload",
+      `${API_BASE_URL}/upload`,
       {
         method: "POST",
         body: formData,
@@ -688,6 +1235,11 @@ const handleFileUpload = async () => {
     setSummary(result.summary);
 
     setTopics(result.topics.keywords);
+    setSentimentTimeline(result.sentiment_timeline || []);
+    setQaContext(result.qa_context || result.summary || "");
+    setQuestion("");
+    setQaAnswer("");
+    setQaSource("");
 
   } catch (error) {
 
@@ -813,21 +1365,23 @@ const handleFileUpload = async () => {
                       lineHeight: 1,
                     }}
                   >
-                    {analysisResult ? analysisResult.score : "84.2"}
+                    {analysisResult ? analysisResult.score : "0"}
                   </span>
-                  <span
-                    style={{
-                      fontFamily: "Sora, sans-serif",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: COLORS.primary,
-                      background: COLORS.primaryBg,
-                      padding: "3px 10px",
-                      borderRadius: 9999,
-                    }}
-                  >
-                    +2.4%
-                  </span>
+                  {analysisResult && (
+                    <span
+                      style={{
+                        fontFamily: "Sora, sans-serif",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: COLORS.primary,
+                        background: COLORS.primaryBg,
+                        padding: "3px 10px",
+                        borderRadius: 9999,
+                      }}
+                    >
+                      {analysisResult.verdict}
+                    </span>
+                  )}
                 </div>
               </div>
               <div
@@ -842,7 +1396,7 @@ const handleFileUpload = async () => {
                 <div
                   style={{
                     height: "100%",
-                    width: `${analysisResult ? analysisResult.score : 84.2}%`,
+                    width: `${analysisResult ? analysisResult.score : 0}%`,
                     background: `linear-gradient(90deg, ${COLORS.primary}, ${COLORS.primaryLight})`,
                     borderRadius: 9999,
                     transition: "width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)",
@@ -860,7 +1414,7 @@ const handleFileUpload = async () => {
                   marginTop: 12,
                 }}
               >
-                Stability index: HIGH
+                Stability index: {analysisResult ? "HIGH" : "N/A"}
               </p>
             </Card>
 
@@ -878,11 +1432,99 @@ const handleFileUpload = async () => {
                 maxHeight: 180, 
                 overflowY: "auto",
                 paddingRight: 6,  
+                whiteSpace: "pre-line",
                }}
                >
                {summary}
                </p>
             </Card>
+
+            {summary && (
+            <Card style={{ padding: 22 }}>
+              <Label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14 }}>
+                <span>❓</span> Ask From Summary
+              </Label>
+              <textarea
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Ask a question about the analyzed document..."
+                style={{
+                  width: "100%",
+                  height: 86,
+                  background: COLORS.white,
+                  border: `1.5px solid ${COLORS.border}`,
+                  borderRadius: 8,
+                  padding: "12px 14px",
+                  fontFamily: "Inter, sans-serif",
+                  fontSize: 14,
+                  color: COLORS.onSurface,
+                  resize: "none",
+                  lineHeight: 1.5,
+                }}
+              />
+              <button
+                onClick={handleAskQuestion}
+                disabled={qaLoading || !question.trim()}
+                className="analyze-btn"
+                style={{
+                  marginTop: 12,
+                  width: "100%",
+                  padding: "10px 16px",
+                  background: COLORS.primaryBg,
+                  color: COLORS.primary,
+                  border: `1.5px solid ${COLORS.primary}`,
+                  borderRadius: 8,
+                  fontFamily: "Sora, sans-serif",
+                  fontSize: 11,
+                  fontWeight: 800,
+                  letterSpacing: "0.1em",
+                  textTransform: "uppercase",
+                  cursor: qaLoading || !question.trim() ? "default" : "pointer",
+                  opacity: !question.trim() ? 0.5 : 1,
+                }}
+              >
+                {qaLoading ? "Answering..." : "Ask Question"}
+              </button>
+              {qaAnswer && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: "12px 14px",
+                    borderRadius: 8,
+                    background: COLORS.surface,
+                    border: `1px solid ${COLORS.surfaceHigh}`,
+                  }}
+                >
+                  <p
+                    style={{
+                      fontSize: 14,
+                      color: COLORS.onSurface,
+                      lineHeight: 1.65,
+                      margin: 0,
+                      whiteSpace: "pre-wrap",
+                    }}
+                  >
+                    {qaAnswer}
+                  </p>
+                  {qaSource && (
+                    <p
+                      style={{
+                        fontFamily: "Sora, sans-serif",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        color: COLORS.onSurfaceMuted,
+                        letterSpacing: "0.1em",
+                        textTransform: "uppercase",
+                        margin: "10px 0 0",
+                      }}
+                    >
+                      Source: {qaSource}
+                    </p>
+                  )}
+                </div>
+              )}
+            </Card>
+            )}
 
             {/* Trending Topics */}
             <Card style={{ padding: 22 }}>

@@ -23,7 +23,7 @@ def run_ai_pipeline(chunks, on_progress=None) -> list[dict]:
         }
 
         row["sentiment"] = classify_sentiment(text)
-        # Use fast local model for per-chunk summaries so Groq only needs one final call.
+        # Generate per-chunk summaries through the configured summary API.
         row["summary"] = summarize(text, max_length=180, min_length=45).get("summary", "")
         row["keywords"] = run_keyword_extraction(text).get("keywords", [])
 

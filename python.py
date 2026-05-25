@@ -1,5 +1,9 @@
-from transformers import pipeline
+from Model.chains.summary_chain import run_summary
 
-pipe = pipeline("summarization")
 
-print("working")
+result = run_summary(
+    "Public feedback emphasized clearer implementation timelines, stronger "
+    "privacy safeguards, and more support for smaller organizations."
+)
+
+print(result["summary"])

@@ -136,7 +136,7 @@ with st.sidebar:
     if groq_ready:
         st.caption("Groq streaming is used for the full summary. Adaptive chunking is automatic.")
     else:
-        st.caption("Groq API key is missing. Local summarization will be used as fallback.")
+        st.caption("Groq API key is missing. Summary generation requires GROQ_API_KEY.")
 
     analyze_button = st.button("Run AI Analysis", type="primary", use_container_width=True)
 
@@ -203,7 +203,7 @@ if analyze_button:
                 try:
                     from chains.langgraph_summary import run_langgraph_summary
                     chunk_texts = [row.get("text", "") for row in results if row.get("text", "").strip()]
-                    # Pass locally-generated chunk summaries so Groq only needs ONE reduce call
+                    # Pass API-generated chunk summaries so Groq only needs one reduce call.
                     chunk_summaries = [row.get("summary", "") for row in results]
                     streamed_summary = run_langgraph_summary(chunk_texts, chunk_summaries=chunk_summaries)
                 except Exception as exc:
@@ -212,7 +212,7 @@ if analyze_button:
 
             report = build_report(
                 results,
-                summary_backend="groq" if streamed_summary else "local",
+                summary_backend="groq",
                 streamed_summary=streamed_summary,
             )
             status.update(label="AI analysis complete", state="complete", expanded=False)

@@ -1,17 +1,8 @@
-from langchain_chroma import Chroma
-from langchain_classic.retrievers.contextual_compression import ContextualCompressionRetriever
-from langchain_classic.retrievers.document_compressors import LLMChainExtractor
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
 from functools import lru_cache
 import json
 import os
 
 from dotenv import load_dotenv
-
-from models.llm_client import get_chat_model
 
 MODEL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(MODEL_DIR, ".env"))
@@ -20,11 +11,17 @@ FALLBACK_QA_MODEL = "llama-3.1-8b-instant"  # has its own separate daily quota
 
 @lru_cache(maxsize=1)
 def get_embeddings():
+    from langchain_huggingface import HuggingFaceEmbeddings
+
     return HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-MiniLM-L6-v2",
     )
 
 def create_retriever(chunks, model):
+    from langchain_chroma import Chroma
+    from langchain_classic.retrievers.contextual_compression import ContextualCompressionRetriever
+    from langchain_classic.retrievers.document_compressors import LLMChainExtractor
+
     embeddings = get_embeddings()
     vector_store = Chroma.from_documents(chunks, embeddings)
     base_retriever = vector_store.as_retriever(
@@ -45,6 +42,11 @@ def get_qa_chain(chunks):
     """
     Creates a RAG QA chain from the given document chunks.
     """
+    from langchain_core.output_parsers import StrOutputParser
+    from langchain_core.prompts import PromptTemplate
+    from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
+    from models.llm_client import get_chat_model
+
     if not chunks:
         return None
         
